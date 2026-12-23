@@ -33,7 +33,10 @@ const revisesPhrase = (prev, next) => {
 //     result ("hello", "hello how"…); keep only the longest. Desktop results
 //     never overlap, so leave this off there or real repeats ("No. No, wait")
 //     would be merged.
-export function readResults(results, { cumulative = false, zeroConfidenceIsInterim = false, names = [] } = {}) {
+//   heardGrowing(i) — whether result i was seen in progress earlier. If so it was
+//     really spoken: "Salamat po." then "Salamat po, dok" is two phrases, not
+//     the same one sent again.
+export function readResults(results, { cumulative = false, zeroConfidenceIsInterim = false, names = [], heardGrowing = () => false } = {}) {
   const segments = []
   for (let i = 0; i < results.length; i++) {
     const res = results[i]
@@ -42,8 +45,11 @@ export function readResults(results, { cumulative = false, zeroConfidenceIsInter
     const text = squash(final ? pickAlternative(res, names) : res[0].transcript)
     if (!text) continue
     const prev = segments[segments.length - 1]
-    if (cumulative && prev && (extendsPhrase(prev.text, text) || (!prev.final && revisesPhrase(prev.text, text)))) {
-      segments[segments.length - 1] = { text, final: final || prev.final }
+    const samePhrase = prev && (prev.final
+      ? final && !heardGrowing(i) && extendsPhrase(prev.text, text)
+      : extendsPhrase(prev.text, text) || revisesPhrase(prev.text, text))
+    if (cumulative && samePhrase) {
+      segments[segments.length - 1] = { text, final }
     } else {
       segments.push({ text, final })
     }
@@ -91,25 +97,41 @@ function applyNames(text, names) {
 
 // ── Punctuation ─────────────────────────────────────────────────────────────
 
-const LEAD_IN = '(?:(?:and|so|but|ok|okay|well|hey|hi|hello|dad|daddy|good morning|good afternoon|good evening) )*'
+// Words that come before the sentence proper: "okay so…", "Tay, …", "Dad, …".
+const LEAD_IN = '(?:(?:and|so|but|ok|okay|well|hey|hi|hello|uy|hoy|teka|sige|oo|opo|at|eh|tapos|pero|kaya|ikaw|kayo'
+  + '|good morning|good afternoon|good evening'
+  + '|dad|daddy|papa|pa|tatay|itay|tay|mom|mommy|mama|ma|nanay|inay|nay|lolo|lola|ate|kuya|tito|tita|anak|iho|iha|dok|doc|sir)(?: po)? )*'
+const starts = (pattern) => new RegExp(`^${LEAD_IN}(?:${pattern})\\b`)
+
 const SUBJECT = '(?:you|he|she|it|they|we|i|there|this|that|your|anyone|anybody|someone|everyone|everybody)'
 const ENGLISH_QUESTION = [
-  `^${LEAD_IN}(?:who|what|where|when|why|how) (?:is|are|was|were|do|does|did|can|could|will|would|should|have|has) (?:${SUBJECT}|the|my|our|his|her|their|these|those)\\b`,
-  `^${LEAD_IN}(?:who|what|where|how)'s (?:${SUBJECT}|the|everything)\\b`,
-  `^${LEAD_IN}(?:what time (?:is|are|do|does|did|will)|how about|what about|how come)\\b`,
-  `^${LEAD_IN}(?:is|are|was|were|does|did|can|could|will|would) (?:${SUBJECT}|the)\\b`,
-  `^${LEAD_IN}(?:do|have) (?:you|they|we|i)\\b`,
-  `^${LEAD_IN}(?:has|should) (?:he|she|it|they|we|i|anyone|anybody)\\b`,
-  "\\b(?:isn't|aren't|don't|doesn't|didn't|won't|can't|wasn't|weren't) (?:it|you|he|she|they|we)$",
-].map(s => new RegExp(s))
-
-// "ba" is Tagalog's spoken question mark. Bare "ano" is skipped unless followed
-// by a typical question word, because on its own it's a filler ("ano, um…").
-const TAGALOG_QUESTION = [
-  /(?:^| )ba(?: |$)/,
-  /^(?:sino|sinong|saan|nasaan|kailan|bakit|paano|magkano|ilan|alin|kumusta|kamusta|kanino|anong)\b/,
-  /^ano (?:ang|po|yan|iyan|ito|yun|yon|iyon|oras)\b/,
+  starts('who (?:is|are|was|were|will|did|does|do|can|has|have|wants|told|said|called)'),
+  starts(`(?:what|where|when|why|how) (?:is|are|was|were|do|does|did|can|could|will|would|should|have|has) (?:${SUBJECT}|the|my|our|his|her|their|these|those)`),
+  starts(`(?:who|what|where|how)'s (?:${SUBJECT}|the|everything)`),
+  starts('how (?:much|many|long|far|old|often|big) (?:is|are|was|were|do|does|did|will|can|should)'),
+  starts('which (?:\\w+ )?(?:is|are|do|does|did|should|can|will)'),
+  starts('what time (?:is|are|do|does|did|will)|how about|what about|how come|why not|what happened'),
+  starts(`(?:is|are|was|were|does|did|can|could|will|would) (?:${SUBJECT}|the)`),
+  starts('(?:do|have) (?:you|they|we|i)'),
+  starts('(?:has|should) (?:he|she|it|they|we|i|anyone|anybody)'),
+  starts("(?:isn't|aren't|don't|doesn't|didn't|won't|can't|wasn't|haven't) (?:you|he|she|it|they|we)"),
+  /\b(?:isn't|aren't|don't|doesn't|didn't|won't|can't|wasn't|weren't) (?:it|you|he|she|they|we)$/,
 ]
+
+const TAGALOG_QUESTION = [
+  // "ba" (or "bang") is Tagalog's spoken question mark, and "diba" its tag.
+  /(?:^| )(?:ba|bang|diba)(?: |$)/,
+  // Question words, including everyday short forms. "Saan man", "paano kasi",
+  // "ilan sa kanila" and "kumusta na lang sa…" only look like questions.
+  starts('(?:para |hanggang |mula |galing |taga |tungkol )?(?:sino|sinong|saan|nasaan|nasan|asan|kailan|kelan|bakit|bat|magkano|alin|aling|anong|anung|kanino|kaninong|gaano|gano)(?! man\\b)'),
+  starts('(?:paano|pano)(?! man\\b| kasi\\b)|ilan(?! sa\\b| man\\b)|(?:kumusta|kamusta)(?! na lang\\b)'),
+  starts('san (?:ka|kayo|tayo|kami|siya|sila|mo|na|po|yung|ang|natin|nila|niya)'),
+  starts('ilang \\w+ (?:na )?(?:po )?(?:ka|kayo|kailangan)'),
+  // Alone, "ano" is a filler ("ano, um…"), so look at what follows it.
+  starts('ano (?:ang|po|yan|iyan|ito|yun|yon|iyon|yung|na|nga|daw|raw|oras|problema|nangyari|pangalan|balita|ulam|gusto (?:mo|ninyo|nyo)|sabi (?:mo|niya|nila|ninyo|ng|ni))'),
+]
+// "I don't know why", "ask whether he has eaten": about a question, not one.
+const TAGALOG_STATEMENT = /\b(?:ewan|malay) ko ba\b|\bkung\b.* ba(?:ng)?\b/
 
 // A Deaf reader can't hear a voice rise, so mark questions — but only when the
 // wording makes it clear, and never on long run-ons where the start tells
@@ -117,8 +139,11 @@ const TAGALOG_QUESTION = [
 export function isQuestion(text, lang = 'en') {
   const words = normalize((text || '').replace(/’/g, "'").split(/[.!?…]\s/).pop())
   if (!words || words.split(' ').length > 14) return false
-  const rules = lang === 'tl' ? [...TAGALOG_QUESTION, ...ENGLISH_QUESTION] : ENGLISH_QUESTION
-  return rules.some(re => re.test(words))
+  if (lang === 'tl') {
+    if (TAGALOG_STATEMENT.test(words)) return false
+    if (TAGALOG_QUESTION.some(re => re.test(words))) return true
+  }
+  return ENGLISH_QUESTION.some(re => re.test(words))
 }
 
 const capitalize = (t) => t.charAt(0).toUpperCase() + t.slice(1)

@@ -88,6 +88,13 @@ npm test
 Covers the transcription rules and the recognizer lifecycle with a fake
 recognizer, using Node's built-in test runner (no extra dependencies).
 
+`test/simulation.test.js` is the sandbox: whole Tagalog, English and mixed
+conversations (`test/conversations.js`) played through simulated Android, iPhone
+and desktop recognizers with random dropouts, screen locks and language
+switches, checking that every word delivered is captured exactly once. To cover
+something the app got wrong, add the line to `conversations.js`. It can't measure
+how well Google or Apple hears a real voice.
+
 ## Project layout
 
 ```

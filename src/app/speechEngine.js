@@ -157,6 +157,7 @@ export class SpeechEngine {
       this.rec.start()
       this.active = true
       this.sessionCount++
+      this.growing = new Set() // results of this session seen before they were final
       this.startedAt = Date.now()
       this.#alive()
       if (this.phase === 'reconnecting') {
@@ -174,7 +175,10 @@ export class SpeechEngine {
     this.shortSessions = 0
     if (this.wantOn) this.phase = 'listening'
 
-    const { finals, interim } = readResults(e.results, { ...this.quirks, names: this.names })
+    const { finals, interim } = readResults(e.results, {
+      ...this.quirks, names: this.names, heardGrowing: (i) => this.growing.has(i),
+    })
+    for (let i = 0; i < e.results.length; i++) if (!e.results[i].isFinal) this.growing.add(i)
     // A phrase starts when its first words show up, not when it is finalized.
     const phraseStart = this.interimStartedAt || now
     const settled = finals.length > this.sessionLines.length

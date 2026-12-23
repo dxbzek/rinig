@@ -36,6 +36,14 @@ test('desktop: a real repeat is not swallowed', () => {
   assert.deepEqual(readResults(results(['no', true], ['no wait', true])).finals, ['no', 'no wait'])
 })
 
+test('phones: a short reply repeated in the next phrase is kept', () => {
+  const rows = results(['salamat po', true], ['salamat po dok', true])
+  const spoken = { ...ANDROID, heardGrowing: () => true }
+  assert.deepEqual(readResults(rows, spoken).finals, ['salamat po', 'salamat po dok'])
+  // …but the same phrase simply sent again, never seen in progress, is not.
+  assert.deepEqual(readResults(results(['salamat po', true], ['salamat po', true]), ANDROID).finals, ['salamat po'])
+})
+
 test('names: picks the guess containing a listed name and keeps its spelling', () => {
   const rows = results([['call the doctor crews', 'call dr. cruz'], true])
   assert.deepEqual(readResults(rows, { names: parseNames('Dr. Cruz, Billy') }).finals, ['call Dr. Cruz'])
@@ -69,7 +77,7 @@ test('statements do not', () => {
     'can you believe it we drove for nine hours and then the hotel had lost our booking completely']) {
     assert.ok(!isQuestion(s), s)
   }
-  for (const s of ['ano sabi ko sa kanya bukas na', 'bababa ako dito', 'pupunta ako sa palengke']) {
+  for (const s of ['tanungin mo kung kumain na ba siya', 'hindi ko alam kung saan sila pumunta', 'ikaw na ang bahala', 'ano sabi ko sa kanya bukas na', 'bababa ako dito', 'pupunta ako sa palengke']) {
     assert.ok(!isQuestion(s, 'tl'), s)
   }
 })
