@@ -6,22 +6,27 @@ const list = (...rows) => rows.map(([text, isFinal = false, confidence = 0.9]) =
   Object.assign([{ transcript: text, confidence }], { isFinal }))
 
 // A recognizer the test drives by hand. Like the real one, it throws if started
-// twice and finishes asynchronously (here: when the test calls end()).
+// twice and finishes asynchronously (here: when the test calls end()). `rec` is
+// always the newest one; starts, stops and aborts are counted across all of them.
 function setup(t, options = {}) {
   t.mock.timers.enable({ apis: ['setTimeout', 'setInterval', 'Date'], now: 1_000_000 })
   let rec
+  const count = { starts: [], stops: 0, aborts: 0 }
   class Recognition {
-    constructor() { rec = this; this.running = false; this.starts = []; this.stops = 0; this.aborts = 0 }
-    start() { if (this.running && !this.aborts) throw new Error('InvalidStateError'); this.running = true; this.starts.push(this.lang) }
-    stop() { this.stops++ }
-    abort() { this.aborts++ }
+    constructor() { rec = this; this.running = false }
+    get starts() { return count.starts }
+    get stops() { return count.stops }
+    get aborts() { return count.aborts }
+    start() { if (this.running) throw new Error('InvalidStateError'); this.running = true; count.starts.push(this.lang) }
+    stop() { count.stops++ }
+    abort() { count.aborts++ }
     end() { this.running = false; this.onend?.() }
     hear(...rows) { this.onresult({ results: list(...rows) }) }
     fail(error) { this.onerror({ error }); this.end() }
   }
   let state
   const engine = new SpeechEngine({ Recognition, onChange: (s) => { state = s }, ...options })
-  return { engine, rec, tick: (ms) => t.mock.timers.tick(ms), get state() { return state }, get text() { return state.lines.map(l => l.text) } }
+  return { engine, get rec() { return rec }, tick: (ms) => t.mock.timers.tick(ms), get state() { return state }, get text() { return state.lines.map(l => l.text) } }
 }
 
 test('repeated events never duplicate a phrase', (t) => {
@@ -78,11 +83,66 @@ test('flipping the language there and back ends on the last choice', (t) => {
   assert.deepEqual(s.rec.starts, ['en-US', 'en-US'])
 })
 
-test('an unavailable accent falls back to standard English', (t) => {
-  const s = setup(t); s.engine.setLanguage('en', 'en-PH'); s.engine.start()
-  s.rec.fail('language-not-supported')
-  assert.deepEqual(s.rec.starts, ['en-PH', 'en-US'])
+// How a phone without Tagalog might say so. Afterwards, going back to English
+// must simply work: no second tap on the mic, nothing stuck.
+for (const [name, refuse] of [
+  ['says the language is not supported', (s) => s.rec.fail('language-not-supported')],
+  ['claims the service is not allowed', (s) => s.rec.fail('service-not-allowed')],
+  ['claims the microphone is not allowed', (s) => s.rec.fail('not-allowed')],
+  ['quits without a reason', (s) => s.rec.end()],
+]) {
+  test(`switching to a language the phone lacks, when it ${name}`, (t) => {
+    const s = setup(t); s.engine.start(); s.rec.hear(['good morning', true])
+    s.engine.setLanguage('tl', { resume: true }); s.rec.end()
+    for (let i = 0; i < 200 && s.state.phase !== 'idle'; i++) { if (s.rec.running) refuse(s); s.tick(50) }
+    assert.equal(s.state.error, 'language-not-supported', 'blames the language, not the microphone')
+    s.engine.setLanguage('en', { resume: true })
+    assert.equal(s.state.error, null); assert.equal(s.state.phase, 'listening')
+    s.rec.hear(['still here', true])
+    assert.deepEqual(s.text, ['good morning', 'still here'])
+  })
+}
+
+test('a speech service still busy from the last language is tried again', (t) => {
+  const s = setup(t); s.engine.start(); s.rec.hear(['good morning', true])
+  s.engine.setLanguage('tl'); s.rec.end()
+  s.rec.fail('not-allowed'); assert.equal(s.state.phase, 'reconnecting')
+  s.tick(500); s.rec.hear(['magandang umaga', true])
   assert.equal(s.state.error, null)
+  assert.deepEqual(s.text, ['good morning', 'magandang umaga'])
+})
+
+test('losing the internet right after a switch is not blamed on the language', (t) => {
+  const s = setup(t); s.engine.start(); s.rec.hear(['good morning', true])
+  s.engine.setLanguage('tl'); s.rec.end()
+  for (let i = 0; i < 7; i++) { s.rec.fail('network'); s.tick(8000) }
+  assert.equal(s.state.error, 'network')
+})
+
+test('switching works even if the browser never reports the end', (t) => {
+  const s = setup(t); s.engine.start(); const first = s.rec
+  s.rec.hear(['good mor', false]); s.engine.setLanguage('tl')
+  s.tick(1500); s.tick(300)
+  assert.notEqual(s.rec, first, 'uses a fresh recognizer'); assert.deepEqual(s.rec.starts, ['en-US', 'fil-PH'])
+  s.rec.hear(['magandang umaga', true])
+  first.hear(['good morning', true]); first.end() // too late: must not disturb the new one
+  assert.deepEqual(s.text, ['good mor', 'magandang umaga'])
+  assert.equal(s.rec.starts.length, 2)
+})
+
+test('a new language that listens but never hears is restarted sooner', (t) => {
+  const s = setup(t); s.engine.start(); s.rec.hear(['good morning', true])
+  s.engine.setLanguage('tl'); s.rec.end(); const silent = s.rec
+  for (let i = 0; i < 18; i++) s.tick(1000)
+  assert.notEqual(s.rec, silent)
+  s.rec.hear(['magandang umaga', true])
+  assert.deepEqual(s.text, ['good morning', 'magandang umaga'])
+})
+
+test('choosing a language does not undo a pause', (t) => {
+  const s = setup(t); s.engine.start(); s.engine.stop(); s.rec.end()
+  s.engine.setLanguage('tl', { resume: true })
+  assert.equal(s.state.phase, 'idle'); assert.equal(s.rec.starts.length, 1)
 })
 
 test('an unavailable language is reported', (t) => {
@@ -114,8 +174,14 @@ test('a blocked microphone stops and says so; silence does not', (t) => {
   const s = setup(t); s.engine.start()
   s.tick(8000); s.rec.fail('no-speech')
   assert.equal(s.state.error, null); assert.equal(s.rec.starts.length, 2)
-  s.rec.fail('not-allowed')
-  assert.equal(s.state.error, 'not-allowed'); assert.equal(s.rec.starts.length, 2)
+  // It worked until now, so it tries twice more before giving up.
+  for (let i = 0; i < 3; i++) { s.rec.fail('not-allowed'); s.tick(1000) }
+  assert.equal(s.state.error, 'not-allowed'); assert.equal(s.rec.starts.length, 4)
+})
+
+test('a microphone that was never allowed is reported at once', (t) => {
+  const s = setup(t); s.engine.start(); s.rec.fail('not-allowed')
+  assert.equal(s.state.error, 'not-allowed'); assert.equal(s.rec.starts.length, 1)
 })
 
 test('a recognizer that keeps quitting instantly is not hammered', (t) => {

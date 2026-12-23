@@ -4,9 +4,6 @@ import { DS } from '../ds/index.js'
 import { TEXT_SIZES } from './CaptionStage.jsx'
 import { getSessions, clearSessions } from './store.js'
 
-const ACCENTS = [
-  ['en-US', 'American'], ['en-PH', 'Filipino'], ['en-GB', 'British'], ['en-IN', 'Indian'], ['en-AU', 'Australian'],
-]
 // Roughly how each size looks on the caption stage.
 const SAMPLE_PX = { sm: 28, md: 36, lg: 44, xl: 56 }
 
@@ -44,16 +41,6 @@ export function SettingsSheet({ open, onClose, settings, setSettings, onCleared 
         <section>
           <h3>Language</h3>
           <LanguageToggle value={settings.lang} onChange={(v) => set({ lang: v })} />
-        </section>
-
-        <section>
-          <h3>English accent</h3>
-          <div className="settings__chips" role="group" aria-label="English accent">
-            {ACCENTS.map(([tag, label]) => (
-              <button key={tag} type="button" aria-pressed={settings.accent === tag} onClick={() => set({ accent: tag })}>{label}</button>
-            ))}
-          </div>
-          <p className="settings__help">Pick how most people around you speak. If words come out wrong, try another.</p>
         </section>
 
         <section>

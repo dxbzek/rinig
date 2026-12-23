@@ -40,8 +40,7 @@ The app is a mobile-first captioning flow:
   beside the mic, and scrolling back never gets yanked down by new words.
 - **Saved transcripts** — every real conversation, searchable by any word.
 - **Transcript detail** — read, share, rename or delete a saved conversation.
-- **Settings sheet** — text size, language, English accent, names to listen
-  for, high contrast (white and yellow on black), saving, sound.
+- **Settings sheet** — text size, language, names to listen for, high contrast (white and yellow on black), saving, sound.
 
 ### Built for everyday use
 
@@ -69,7 +68,10 @@ heard gets lost, doubled or misread:
 
 - **`speechEngine.js`** keeps the recognizer running: restarts it when it stops,
   keeps half-finished phrases, reconnects after network blips, switches language
-  mid-conversation, and says so when it isn't actually listening.
+  mid-conversation, and says so when it isn't actually listening. If the phone
+  refuses a language, it says which one, and choosing the other one carries on.
+  Apple's speech service doesn't appear to include Tagalog, so iPhones may only
+  caption English.
 - **`transcript.js`** cleans up the text: removes the repeated phrases Chrome on
   Android sends, prefers guesses that contain a listed name, adds punctuation
   (question marks only when the wording is clear), and groups paragraphs.

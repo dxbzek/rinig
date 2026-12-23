@@ -18,8 +18,9 @@ export const speechSupported = !!Recognition
 
 const IDLE = { phase: 'idle', error: null, lines: [], interim: '', interimStartedAt: 0, lang: 'en' }
 
-// `accent` is the BCP-47 tag used for English, e.g. 'en-GB'.
-export function useSpeechRecognition({ lang = 'en', accent = 'en-US', names = [] } = {}) {
+// `resumeOnSwitch`: picking a language also restarts captions that had stopped
+// on an error, so nobody is left waiting on a silent screen.
+export function useSpeechRecognition({ lang = 'en', names = [], resumeOnSwitch = true } = {}) {
   const [state, setState] = React.useState(IDLE)
   const engineRef = React.useRef(null)
 
@@ -46,8 +47,8 @@ export function useSpeechRecognition({ lang = 'en', accent = 'en-US', names = []
   }, [])
 
   React.useLayoutEffect(() => {
-    engineRef.current?.setLanguage(lang, lang === 'en' ? accent : undefined)
-  }, [lang, accent])
+    engineRef.current?.setLanguage(lang, { resume: resumeOnSwitch })
+  }, [lang])
 
   const nameKey = names.join('\n')
   React.useLayoutEffect(() => { engineRef.current?.setNames(names) }, [nameKey])
