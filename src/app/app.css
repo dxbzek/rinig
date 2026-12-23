@@ -182,10 +182,6 @@ body {
 .settings__name { box-sizing: border-box; width: 100%; height: 56px; padding: 0 16px; border-radius: 14px; border: 1px solid var(--ink-400); background: var(--surface-card); color: var(--text-strong); font: 400 var(--text-body-lg) var(--font-sans); }
 .settings__name::placeholder { color: var(--ink-500); opacity: 1; }
 .settings__name:focus-visible { outline: 3px solid var(--beam-500); outline-offset: 1px; }
-.settings__chips { display: flex; flex-wrap: wrap; gap: 8px; }
-.settings__chips button { appearance: none; cursor: pointer; min-height: 48px; padding: 0 18px; border-radius: 999px; border: 1px solid var(--ink-400); background: var(--surface-card); color: var(--text-body); font: 700 var(--text-body-md) var(--font-sans); }
-.settings__chips button[aria-pressed="true"] { background: var(--beam-500); border-color: var(--beam-500); color: var(--ink-900); }
-.settings__chips button:focus-visible { outline: 3px solid var(--ink-900); outline-offset: 2px; }
 .settings__switches { margin: 0 -8px; }
 .settings__clear { appearance: none; cursor: pointer; width: 100%; min-height: 52px; border-radius: 14px; border: 1px solid var(--border-default); background: var(--surface-card); color: var(--danger-600); font: 700 var(--text-body-md) var(--font-sans); }
 .settings__done { position: sticky; bottom: 0; margin: 0 -4px; padding: 12px 4px 20px; background: linear-gradient(transparent, var(--surface-card) 12px); }

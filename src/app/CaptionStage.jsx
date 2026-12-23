@@ -27,8 +27,8 @@ export function CaptionStage({ settings, setSettings, mode, onExit, onOpenSettin
 
   const eng = useSpeechRecognition({
     lang: settings.lang,
-    accent: settings.accent,
     names: parseNames(settings.names),
+    resumeOnSwitch: !holdMode,
   })
   const { listening, lines, interim, interimStartedAt } = eng
 
@@ -102,8 +102,9 @@ export function CaptionStage({ settings, setSettings, mode, onExit, onOpenSettin
   const resize = (step) => setSettings(s => ({ ...s, size: TEXT_SIZES[sizeIdx + step] }))
 
   const [prompt] = React.useState(() => RINIG_PROMPTS[Math.floor(Math.random() * RINIG_PROMPTS.length)])
-  const quiet = useQuietHomeScreen(listening && !blocks.length)
-  const notice = describeError(eng.error, settings.lang) || (quiet ? HOME_SCREEN_NOTICE : null)
+  const heardThisLanguage = !!interim || lines.some(l => l.lang === settings.lang)
+  const quietNotice = useQuietNotice(listening && !heardThisLanguage, settings.lang, blocks.length > 0)
+  const notice = describeError(eng.error, settings.lang) || quietNotice
 
   const status = eng.phase === 'reconnecting' ? 'Reconnecting…' : listening ? 'Listening' : 'Paused'
   const hint = holdMode ? (listening ? 'Let go to pause' : 'Hold to caption')
@@ -206,14 +207,22 @@ const HOME_SCREEN_NOTICE = {
   title: 'Not seeing any words?',
   body: 'On some iPhones, captions only work in Safari. Open Rinig there instead of from the Home Screen.',
 }
-function useQuietHomeScreen(waiting) {
+// Apple's list of speech languages doesn't appear to include Tagalog, and some
+// iPhones simply stay silent rather than say so.
+const NO_TAGALOG_ON_IPHONE = {
+  title: 'No Tagalog words appearing?',
+  body: 'This iPhone may not be able to caption Tagalog. Tap English above to carry on, or use Chrome on an Android phone.',
+}
+function useQuietNotice(waiting, lang, heardOther) {
   const [quiet, setQuiet] = React.useState(false)
   React.useEffect(() => {
-    if (!waiting || !isIOSHomeScreen()) return
+    if (!waiting || !isIOS()) return
     const id = setTimeout(() => setQuiet(true), 12000)
     return () => { clearTimeout(id); setQuiet(false) }
-  }, [waiting])
-  return quiet
+  }, [waiting, lang])
+  if (!quiet) return null
+  if (lang === 'tl') return NO_TAGALOG_ON_IPHONE
+  return isIOSHomeScreen() && !heardOther ? HOME_SCREEN_NOTICE : null
 }
 
 function describeError(error, lang) {
@@ -221,12 +230,15 @@ function describeError(error, lang) {
     case null: case undefined: return null
     case 'not-allowed':
     case 'service-not-allowed':
+      if (isIOS() && lang === 'tl') return { title: 'Captions couldn’t start in Tagalog', body: NO_TAGALOG_ON_IPHONE.body }
       if (isIOSHomeScreen()) return { title: 'Open Rinig in Safari', body: HOME_SCREEN_NOTICE.body }
       if (isIOS()) return { title: 'Captions are switched off', body: 'Allow the microphone when asked, and turn on Dictation in Settings → General → Keyboard. Then tap the mic.' }
       return { title: 'The microphone is blocked', body: 'Allow the microphone for this site in your browser settings, then tap the mic.' }
     case 'network': return { title: 'No connection', body: 'Captions need the internet. Check your Wi-Fi or mobile data, then tap the mic.' }
     case 'audio-capture': return { title: 'Can’t hear the microphone', body: 'Another app may be using it. Close other apps, then tap the mic.' }
-    case 'language-not-supported': return { title: `This browser can’t caption ${lang === 'tl' ? 'Tagalog' : 'English'}`, body: 'Choose the other language above, or use Chrome on an Android phone.' }
+    case 'language-not-supported': return lang === 'tl'
+      ? { title: 'This phone can’t caption Tagalog', body: 'Tap English above to carry on. For Tagalog, use Chrome on an Android phone.' }
+      : { title: 'This phone can’t caption English', body: 'Tap Tagalog above to carry on, or use Chrome on an Android phone.' }
     default: return { title: 'Captions stopped', body: 'Tap the mic to try again. If it keeps happening, close other apps that use the microphone.' }
   }
 }

@@ -16,7 +16,6 @@ const DEFAULT_PREFS = {
   contrast: false,   // white-and-yellow on black
   save: true,        // keep transcripts on this device
   sound: true,
-  accent: 'en-US',   // which English the recognizer expects
   names: '',         // comma-separated names to listen for
 }
 
