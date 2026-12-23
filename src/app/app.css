@@ -1,4 +1,5 @@
-/* App-level page shell + a few raw-icon helpers the design system doesn't own. */
+/* App-level page shell, screen layouts, and a few adjustments to how
+   design-system components sit in them. */
 html, body, #root { height: 100%; }
 html, body { margin: 0; }
 
@@ -7,6 +8,7 @@ body {
   font-family: var(--font-sans);
   color: var(--text-strong);
   -webkit-font-smoothing: antialiased;
+  -webkit-tap-highlight-color: transparent;
 }
 
 #root { min-height: 100dvh; }
@@ -23,36 +25,183 @@ body {
   box-sizing: border-box;
   background: var(--surface-page);
   box-shadow: 0 0 60px rgba(20, 17, 12, 0.12);
-  /* Keep content clear of the iPhone status bar / notch and home indicator. */
-  padding-top: env(safe-area-inset-top);
-  padding-bottom: env(safe-area-inset-bottom);
+  /* Keep content clear of the status bar / notch and home indicator. */
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
   /* Establish a containing block so the design-system's fixed bottom sheet /
      toast stay inside the app column instead of the whole browser window. */
   transform: translateZ(0);
 }
-.rinig-shell[data-dark="true"] { background: #0a0908; }
+/* Captions get all the room there is: propped-up tablets, sideways phones. */
+.rinig-shell[data-stage] { max-width: 1100px; background: var(--surface-card); }
+.rinig-shell[data-stage="dark"] { background: var(--ink-950); }
+
+/* ── Start screen ─────────────────────────────────────────────────────────── */
+.start { position: absolute; inset: 0; display: flex; flex-direction: column; overflow-y: auto; background: var(--surface-page); }
+.start .rin-appbar { border-bottom-color: transparent; }
+.start__hero { flex: none; display: flex; flex-direction: column; align-items: center; gap: 28px; padding: 20px 20px 36px; }
+.start__hello { margin: 0; text-align: center; font-family: var(--font-display); font-weight: 800; font-size: 34px; line-height: 1.1; letter-spacing: -0.02em; text-wrap: balance; }
+
+/* The one obvious action: brand yellow, bigger than anything else. */
+.start .rin-mic { gap: 20px; }
+.start .rin-mic--paused .rin-mic__btn { width: 168px; height: 168px; background: var(--beam-500); box-shadow: 0 0 0 14px var(--beam-200), var(--shadow-md); }
+.start .rin-mic__btn svg { width: 68px; height: 68px; }
+.start .rin-mic--paused .rin-mic__btn:focus-visible { box-shadow: 0 0 0 5px var(--surface-page), 0 0 0 10px var(--ink-900); }
+.start .rin-mic__label { text-align: center; color: var(--text-body); font-weight: 400; font-size: var(--text-body-md); }
+.start .rin-mic__label strong { display: block; margin: 8px 0 2px; font-size: 24px; color: var(--text-strong); }
+
+.start__recents { flex: 1; padding: 20px 16px 28px; background: var(--surface-card); border-top: 1px solid var(--border-subtle); }
+.start__recents-head { display: flex; align-items: center; justify-content: space-between; min-height: 48px; padding: 0 8px; }
+.start__recents-head h2 { margin: 0; font-size: var(--text-title-md); }
+.start__recents-head button { appearance: none; border: none; background: transparent; cursor: pointer; min-height: 48px; padding: 0 8px; margin-right: -8px; font: 700 var(--text-body-md) var(--font-sans); color: var(--text-accent); border-radius: 12px; }
+.start__none { margin: 4px 8px; font-size: var(--text-body-md); line-height: 1.5; color: var(--text-muted); }
+
+/* Session titles are opening words, so keep each to one tidy line. */
+.sessions .rin-listrow__title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* The hold gesture shouldn't scroll, select text or open a long-press menu. */
+.rin-mic__btn { touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+
+/* ── Caption stage ────────────────────────────────────────────────────────── */
+.stage {
+  position: absolute; inset: 0; display: flex; flex-direction: column;
+  background: var(--surface-card); color: var(--text-strong);
+
+  /* Sized from the screen so long words fit on narrow phones. */
+  --text-caption-sm: min(28px, 7.2vw);
+  --text-caption-md: min(36px, 9.3vw);
+  --text-caption-lg: min(44px, 11.4vw);
+  --text-caption-xl: min(56px, 14.4vw);
+
+  --caption-text: var(--ink-900);
+  --caption-dim: var(--ink-500);
+  --caption-active: var(--beam-500);
+  --caption-meta: var(--ink-700);
+  --stage-live-text: var(--ink-900);
+  --stage-live-mark: var(--beam-300);
+  --stage-plate: var(--surface-strong);
+  --stage-line: var(--border-subtle);
+}
+.stage[data-dark] {
+  background: var(--ink-950); color: var(--white);
+  --text-strong: var(--white);
+  --caption-text: var(--white);
+  --caption-dim: rgba(255, 255, 255, 0.72);
+  --caption-active: var(--beam-400);
+  --caption-meta: rgba(255, 255, 255, 0.86);
+  --stage-live-text: var(--beam-400);
+  --stage-live-mark: transparent;
+  --stage-plate: rgba(255, 255, 255, 0.14);
+  --stage-line: rgba(255, 255, 255, 0.16);
+  --surface-strong: rgba(255, 255, 255, 0.14);
+}
+
+.stage__bar { flex: none; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px; padding: 10px 14px; border-bottom: 1px solid var(--stage-line); }
+.stage__bar-end { display: flex; align-items: center; gap: 2px; margin-left: auto; }
+.stage__bar .rin-langtoggle__opt { padding: 0 14px; }
+.stage__bar .rin-langtoggle__code { display: none; }
+.stage__bar .rin-langtoggle__opt[aria-pressed="false"] { color: var(--caption-meta); }
+.stage__bar .rin-iconbtn { width: 48px; height: 48px; }
+.stage__done { appearance: none; border: none; cursor: pointer; min-height: 48px; padding: 0 16px; border-radius: 999px; background: var(--stage-plate); color: var(--text-strong); font: 700 var(--text-body-md) var(--font-sans); }
+.stage__done:focus-visible, .stage__size:focus-visible, .stage__scroll:focus-visible { outline: 3px solid var(--beam-500); outline-offset: 2px; }
+.stage__scroll:focus-visible { outline-offset: -3px; }
+
+.stage__body { position: relative; flex: 1; min-height: 0; }
+.stage__scroll { height: 100%; box-sizing: border-box; overflow-y: auto; overscroll-behavior: contain; display: flex; flex-direction: column; padding: 16px 20px 20px; }
+/* Auto margin (not justify-content: flex-end) rests short text at the bottom
+   while still letting long text be scrolled back to its very first line. */
+.stage__text { margin-top: auto; display: flex; flex-direction: column; gap: 0.7em; }
+.stage .rin-caption__text { line-height: 1.26; overflow-wrap: break-word; }
+/* Marker on the words being spoken. No padding: it must not move the text. */
+.stage .rin-caption__live {
+  color: var(--stage-live-text);
+  background: linear-gradient(transparent 12%, var(--stage-live-mark) 12%, var(--stage-live-mark) 92%, transparent 92%);
+  -webkit-box-decoration-break: clone; box-decoration-break: clone; border-radius: 4px;
+}
+.stage .rin-caption__cursor { width: 0.14em; height: 0.9em; margin-left: 0.12em; }
+
+.stage__empty { margin: auto; max-width: 24rem; display: flex; flex-direction: column; align-items: center; gap: 16px; text-align: center; }
+.stage__prompt { margin: 0; font-family: var(--font-display); font-weight: 800; font-size: 32px; line-height: 1.15; letter-spacing: -0.02em; text-wrap: balance; }
+.stage__hint { margin: 0; font-size: var(--text-body-lg); line-height: 1.45; color: var(--caption-meta); text-wrap: balance; }
+
+.stage .stage__latest { position: absolute; left: 50%; bottom: 12px; transform: translateX(-50%); box-shadow: var(--shadow-lg); }
+.stage__latest svg { width: 20px; height: 20px; }
+.stage[data-dark] .stage__latest { background: var(--beam-500); color: var(--ink-900); }
+
+.stage__notice { flex: none; display: flex; flex-direction: column; gap: 4px; margin: 0 14px 12px; padding: 14px 16px; border-radius: var(--radius-lg); background: var(--danger-100); color: var(--ink-900); font-size: var(--text-body-md); line-height: 1.4; }
+.stage__notice strong { font-size: var(--text-title-md); }
+
+.stage__controls { flex: none; display: flex; align-items: flex-start; justify-content: center; gap: clamp(8px, 5vw, 24px); padding: 18px 14px 16px; border-top: 1px solid var(--stage-line); }
+.stage__controls .rin-mic { flex: 0 1 210px; min-width: 0; }
+.stage__controls .rin-mic__label { text-align: center; line-height: 1.3; }
+.stage__controls .rin-mic__btn { width: 88px; height: 88px; }
+.stage__controls .rin-mic__btn svg { width: 38px; height: 38px; }
+.stage__controls .rin-mic__btn:focus-visible { box-shadow: 0 0 0 3px var(--surface-card), 0 0 0 7px var(--ink-900); }
+.stage[data-dark] .rin-mic__btn:focus-visible { box-shadow: 0 0 0 3px var(--ink-950), 0 0 0 7px var(--white); }
+.stage__status strong { display: block; font-size: var(--text-title-md); color: var(--text-strong); }
+.stage__status { display: block; font-weight: 400; }
+.stage__dot { display: inline-block; width: 10px; height: 10px; margin-right: 8px; border-radius: 50%; background: var(--danger-500); animation: rin-pulse 1.4s ease-in-out infinite; }
+.stage__size { appearance: none; border: none; cursor: pointer; flex: none; width: 60px; height: 60px; margin-top: 14px; border-radius: 50%; background: var(--stage-plate); color: var(--text-strong); font: 800 22px var(--font-display); }
+.stage__size--up { font-size: 29px; }
+.stage__size span { margin-left: 1px; }
+.stage__size:disabled { opacity: 0.35; cursor: default; }
+
+/* Very narrow phones: keep the top bar on one row. */
+@media (max-width: 359px) {
+  .stage__bar { padding: 10px 8px; }
+  .stage__bar .rin-langtoggle__opt { padding: 0 9px; }
+  .stage__bar .rin-iconbtn { width: 44px; }
+  .stage__done { padding: 0 12px; }
+}
+/* Tablets and desktops: read from across the table. */
+@media (min-width: 768px) and (min-height: 600px) {
+  .stage { --text-caption-sm: 34px; --text-caption-md: 46px; --text-caption-lg: 60px; --text-caption-xl: 80px; }
+  .stage__scroll { padding: 28px 40px; }
+}
+/* Phone on its side: controls move beside the text to keep lines tall. */
+@media (orientation: landscape) and (max-height: 520px) {
+  .stage { display: grid; grid-template: "bar bar" auto "body controls" minmax(0, 1fr) "notice controls" auto / minmax(0, 1fr) 200px;
+    --text-caption-sm: 26px; --text-caption-md: 32px; --text-caption-lg: 40px; --text-caption-xl: 50px; }
+  .stage__bar { grid-area: bar; padding: 4px 14px; }
+  .stage__body { grid-area: body; }
+  .stage__notice { grid-area: notice; }
+  .stage__controls { grid-area: controls; display: grid; grid-template-columns: auto auto; align-content: center; justify-items: center; gap: 14px; padding: 8px; border-top: none; border-left: 1px solid var(--stage-line); }
+  .stage__controls .rin-mic { order: -1; grid-column: 1 / -1; }
+  .stage__size { margin-top: 0; width: 52px; height: 52px; }
+}
+
+/* ── Settings sheet ───────────────────────────────────────────────────────── */
+/* Closed means gone: not reachable by keyboard or screen reader either. */
+.rinig-shell .rin-sheet__scrim { visibility: hidden; transition: opacity var(--dur-base) var(--ease-out), visibility 0s linear var(--dur-base); }
+.rinig-shell .rin-sheet__scrim--open { visibility: visible; transition-delay: 0s; }
+.rinig-shell .rin-sheet { max-width: 560px; margin: 0 auto; }
+.rinig-shell .rin-sheet__body { padding-bottom: 0; }
+.settings { display: flex; flex-direction: column; gap: 22px; padding: 0 4px; }
+.settings h3 { margin: 0 0 10px; font-size: var(--text-title-md); }
+.settings__help { margin: 10px 0 0; font-size: var(--text-body-md); line-height: 1.45; color: var(--text-muted); }
+.settings__sample { margin: 14px 0 0; padding: 12px 16px; border-radius: 14px; background: var(--surface-sunken); font-weight: 700; line-height: 1.2; overflow: hidden; white-space: nowrap; }
+.settings__name { box-sizing: border-box; width: 100%; height: 56px; padding: 0 16px; border-radius: 14px; border: 1px solid var(--ink-400); background: var(--surface-card); color: var(--text-strong); font: 400 var(--text-body-lg) var(--font-sans); }
+.settings__name::placeholder { color: var(--ink-500); opacity: 1; }
+.settings__name:focus-visible { outline: 3px solid var(--beam-500); outline-offset: 1px; }
+.settings__chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.settings__chips button { appearance: none; cursor: pointer; min-height: 48px; padding: 0 18px; border-radius: 999px; border: 1px solid var(--ink-400); background: var(--surface-card); color: var(--text-body); font: 700 var(--text-body-md) var(--font-sans); }
+.settings__chips button[aria-pressed="true"] { background: var(--beam-500); border-color: var(--beam-500); color: var(--ink-900); }
+.settings__chips button:focus-visible { outline: 3px solid var(--ink-900); outline-offset: 2px; }
+.settings__switches { margin: 0 -8px; }
+.settings__clear { appearance: none; cursor: pointer; width: 100%; min-height: 52px; border-radius: 14px; border: 1px solid var(--border-default); background: var(--surface-card); color: var(--danger-600); font: 700 var(--text-body-md) var(--font-sans); }
+.settings__done { position: sticky; bottom: 0; margin: 0 -4px; padding: 12px 4px 20px; background: linear-gradient(transparent, var(--surface-card) 12px); }
 
 /* Raw stroke icons used outside design-system slots (search field, clear button). */
 .rin-slot svg { width: 22px; height: 22px; display: block; }
 .rin-slot-sm svg { width: 14px; height: 14px; display: block; }
 
-/* Gentle fade as each onboarding tour card mounts. */
+/* ── Motion ───────────────────────────────────────────────────────────────── */
 @keyframes rin-fade {
   from { opacity: 0; transform: translateY(8px); }
   to   { opacity: 1; transform: none; }
 }
-.rin-tour-card { animation: rin-fade 200ms var(--ease-out, ease-out); }
-
-/* Screen fade-in, breathing listening glow, and a little save pop. */
-@keyframes rin-screen-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
-.rin-screen { animation: rin-screen-in 220ms var(--ease-out, ease-out); }
-
-@keyframes rin-breathe { 0%, 100% { opacity: 0.55; } 50% { opacity: 1; } }
-.rin-breathe { animation: rin-breathe 2.6s ease-in-out infinite; }
-
-@keyframes rin-pop { 0% { transform: scale(1); } 40% { transform: scale(1.16); } 100% { transform: scale(1); } }
-.rin-pop { animation: rin-pop 320ms var(--ease-out, ease-out); }
+.rin-tour-card, .rin-screen { animation: rin-fade 200ms var(--ease-out, ease-out); }
+@keyframes rin-pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
 
 @media (prefers-reduced-motion: reduce) {
-  .rin-tour-card, .rin-screen, .rin-breathe, .rin-pop { animation: none; }
+  .rin-tour-card, .rin-screen, .stage__dot { animation: none; }
 }

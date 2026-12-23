@@ -1,97 +1,59 @@
-// Real-time speech-to-text via the browser's Web Speech API
-// (SpeechRecognition / webkitSpeechRecognition). This streams words as they're
-// spoken — the fast, real-time engine. Supported in Chrome/Edge.
+// Real-time speech-to-text via the browser's Web Speech API, streaming words as
+// they're spoken. The lifecycle lives in speechEngine.js; this hook binds it to
+// React and to the page being hidden/shown.
 //
-// Note: in Chrome this sends microphone audio to Google's servers to
-// transcribe, so it needs a connection and isn't on-device. The on-device
-// Whisper engine is the private/offline alternative.
+// Note: the browser decides where audio is transcribed. Chrome sends it to
+// Google and Safari may send it to Apple, so it needs a connection and we must
+// not promise that audio stays on the device.
 import React from 'react'
+import { SpeechEngine } from './speechEngine.js'
+import { isAndroid, isIOS } from './platform.js'
 
-const SpeechRecognitionImpl =
+const Recognition =
   typeof window !== 'undefined'
     ? window.SpeechRecognition || window.webkitSpeechRecognition
     : undefined
 
-// App language code → BCP-47 tag the recognizer expects.
-const LANG_TAG = { en: 'en-US', tl: 'fil-PH' }
+export const speechSupported = !!Recognition
 
-export function useSpeechRecognition(lang = 'en') {
-  const supported = !!SpeechRecognitionImpl
+const IDLE = { phase: 'idle', error: null, lines: [], interim: '', interimStartedAt: 0, lang: 'en' }
 
-  const [listening, setListening] = React.useState(false)
-  const [finals, setFinals] = React.useState([])
-  const [interim, setInterim] = React.useState('')
-  const [error, setError] = React.useState(null)
-  // Online engine has no model download; expose a matching shape for the caller.
-  const status = 'ready'
-  const progress = 100
+// `accent` is the BCP-47 tag used for English, e.g. 'en-GB'.
+export function useSpeechRecognition({ lang = 'en', accent = 'en-US', names = [] } = {}) {
+  const [state, setState] = React.useState(IDLE)
+  const engineRef = React.useRef(null)
 
-  const recRef = React.useRef(null)
-  const wantOnRef = React.useRef(false)
-  const langRef = React.useRef(lang)
-  langRef.current = lang
+  // Layout effect, so the engine exists before the stage's own effects run and
+  // recognition can start inside the tap that opened it (iPhone requires that).
+  React.useLayoutEffect(() => {
+    if (!Recognition) return
+    const phone = isAndroid() || isIOS()
+    const engine = new SpeechEngine({
+      Recognition,
+      onChange: setState,
+      quirks: { cumulative: phone, zeroConfidenceIsInterim: isAndroid() },
+      pauseInBackground: phone,
+    })
+    engineRef.current = engine
 
-  React.useEffect(() => {
-    if (!supported) return
-    const rec = new SpeechRecognitionImpl()
-    rec.continuous = true
-    rec.interimResults = true
-
-    rec.onresult = (e) => {
-      let live = ''
-      for (let i = e.resultIndex; i < e.results.length; i++) {
-        const res = e.results[i]
-        const text = res[0].transcript.trim()
-        if (!text) continue
-        if (res.isFinal) { setFinals(prev => [...prev, text]); live = '' }
-        else live += res[0].transcript
-      }
-      setInterim(live)
-    }
-
-    const FATAL = new Set(['not-allowed', 'service-not-allowed', 'audio-capture', 'network'])
-    rec.onerror = (e) => {
-      const err = e.error
-      if (!err || err === 'no-speech' || err === 'aborted') return
-      if (FATAL.has(err)) wantOnRef.current = false
-      setError(err)
-    }
-
-    // The engine stops itself periodically; restart while the user wants it on.
-    rec.onend = () => {
-      if (wantOnRef.current) {
-        try { rec.lang = LANG_TAG[langRef.current] || 'en-US'; rec.start() } catch { /* already starting */ }
-      } else {
-        setListening(false)
-        setInterim('')
-      }
-    }
-
-    recRef.current = rec
+    const onVisibility = () => engine.setHidden(document.visibilityState === 'hidden')
+    document.addEventListener('visibilitychange', onVisibility)
     return () => {
-      wantOnRef.current = false
-      try { rec.onend = null; rec.stop() } catch { /* noop */ }
-      recRef.current = null
+      document.removeEventListener('visibilitychange', onVisibility)
+      engine.dispose()
+      engineRef.current = null
     }
-  }, [supported])
-
-  const start = React.useCallback(() => {
-    const rec = recRef.current
-    if (!rec || wantOnRef.current) return
-    wantOnRef.current = true
-    setError(null)
-    setListening(true)
-    try { rec.lang = LANG_TAG[langRef.current] || 'en-US'; rec.start() } catch { /* already started */ }
   }, [])
 
-  const stop = React.useCallback(() => {
-    const rec = recRef.current
-    wantOnRef.current = false
-    setListening(false)
-    if (rec) { try { rec.stop() } catch { /* noop */ } }
-  }, [])
+  React.useLayoutEffect(() => {
+    engineRef.current?.setLanguage(lang, lang === 'en' ? accent : undefined)
+  }, [lang, accent])
 
-  const reset = React.useCallback(() => { setFinals([]); setInterim('') }, [])
+  const nameKey = names.join('\n')
+  React.useLayoutEffect(() => { engineRef.current?.setNames(names) }, [nameKey])
 
-  return { supported, listening, finals, interim, status, progress, error, start, stop, reset }
+  const start = React.useCallback(() => engineRef.current?.start(), [])
+  const stop = React.useCallback(() => engineRef.current?.stop(), [])
+
+  return { ...state, listening: state.phase !== 'idle', start, stop }
 }

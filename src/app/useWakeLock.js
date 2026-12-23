@@ -11,7 +11,9 @@ export function useWakeLock(active) {
 
     const acquire = async () => {
       try {
-        lock = await navigator.wakeLock.request('screen')
+        const next = await navigator.wakeLock.request('screen')
+        if (cancelled) next.release() // paused while the request was pending
+        else lock = next
       } catch { /* denied or not allowed right now */ }
     }
 
