@@ -13,8 +13,8 @@ import { startAutoUpdate } from './app/autoUpdate.js'
 // Keep the app on the newest deployed build (defeats stale browser/CDN cache).
 startAutoUpdate()
 
-// Ask the browser to keep our storage (so the downloaded offline-captions model
-// isn't evicted and re-downloaded every visit). No-op where unsupported.
+// Ask the browser not to evict our storage, so saved transcripts stay put.
+// No-op where unsupported.
 if (typeof navigator !== 'undefined' && navigator.storage && navigator.storage.persist) {
   navigator.storage.persisted()
     .then((already) => { if (!already) return navigator.storage.persist() })

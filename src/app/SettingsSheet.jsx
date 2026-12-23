@@ -1,46 +1,78 @@
 // Shared settings bottom-sheet — used from the start screen and the live stage.
 import React from 'react'
 import { DS } from '../ds/index.js'
-import { clearSessions } from './store.js'
+import { TEXT_SIZES } from './CaptionStage.jsx'
+import { getSessions, clearSessions } from './store.js'
+
+const ACCENTS = [
+  ['en-US', 'American'], ['en-PH', 'Filipino'], ['en-GB', 'British'], ['en-IN', 'Indian'], ['en-AU', 'Australian'],
+]
+// Roughly how each size looks on the caption stage.
+const SAMPLE_PX = { sm: 28, md: 36, lg: 44, xl: 56 }
 
 export function SettingsSheet({ open, onClose, settings, setSettings, onCleared }) {
-  const { Sheet, ListRow, Switch, TextSizeStepper, LanguageToggle } = DS
-  const SIZE_TO_IDX = { md: 1, lg: 2, xl: 3 }
-  const IDX_TO_SIZE = { 0: 'md', 1: 'md', 2: 'lg', 3: 'xl' }
-  const sizeIdx = SIZE_TO_IDX[settings.size] ?? 2
+  const { Sheet, ListRow, Switch, TextSizeStepper, LanguageToggle, Button } = DS
+  const set = (patch) => setSettings(s => ({ ...s, ...patch }))
+
+  React.useEffect(() => {
+    if (!open) return
+    const onKey = (e) => { if (e.key === 'Escape') onClose() }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [open])
 
   const clearAll = () => {
-    if (typeof confirm === 'function' && !confirm('Delete all saved transcripts? This cannot be undone.')) return
+    if (!confirm('Delete all saved transcripts? This cannot be undone.')) return
     clearSessions()
-    onCleared && onCleared()
+    onCleared()
   }
 
+  const toggle = (key, title, meta) => (
+    <ListRow title={title} meta={meta}
+      trailing={<Switch aria-label={title} checked={settings[key]} onChange={e => set({ [key]: e.target.checked })} />} />
+  )
+
   return (
-    <Sheet open={open} onClose={onClose} title="Caption settings">
-      <div style={{ display:'flex', flexDirection:'column', gap:'4px' }}>
-        <div style={{ padding:'10px 8px 14px' }}>
-          <p style={ssLabel}>Text size</p>
-          <TextSizeStepper value={sizeIdx} onChange={(i)=>setSettings(s=>({ ...s, size: IDX_TO_SIZE[i] }))} />
-        </div>
-        <div style={{ padding:'4px 8px 14px' }}>
-          <p style={ssLabel}>Language</p>
-          <LanguageToggle value={settings.lang} onChange={(v)=>setSettings(s=>({ ...s, lang:v }))} />
+    <Sheet open={open} onClose={onClose} title="Settings">
+      <div className="settings">
+        <section>
+          <h3>Text size</h3>
+          <TextSizeStepper value={TEXT_SIZES.indexOf(settings.size)} onChange={(i) => set({ size: TEXT_SIZES[i] })} />
+          <p className="settings__sample" style={{ fontSize: SAMPLE_PX[settings.size] }}>Hello!</p>
+        </section>
+
+        <section>
+          <h3>Language</h3>
+          <LanguageToggle value={settings.lang} onChange={(v) => set({ lang: v })} />
+        </section>
+
+        <section>
+          <h3>English accent</h3>
+          <div className="settings__chips" role="group" aria-label="English accent">
+            {ACCENTS.map(([tag, label]) => (
+              <button key={tag} type="button" aria-pressed={settings.accent === tag} onClick={() => set({ accent: tag })}>{label}</button>
+            ))}
+          </div>
+          <p className="settings__help">Pick how most people around you speak. If words come out wrong, try another.</p>
+        </section>
+
+        <section>
+          <h3><label htmlFor="rinig-names">Names to listen for</label></h3>
+          <input id="rinig-names" className="settings__name" value={settings.names} onChange={e => set({ names: e.target.value })}
+            placeholder="Billy, Ana, Dr. Cruz" autoComplete="off" autoCorrect="off" spellCheck={false} />
+          <p className="settings__help">Family, friends and doctors, with commas between. Helps captions spell them right.</p>
+        </section>
+
+        <div className="settings__switches">
+          {toggle('contrast', 'High contrast', 'White and yellow words on black')}
+          {toggle('save', 'Save transcripts', 'Kept on this device as you go')}
+          {toggle('sound', 'Sound & vibration', 'When you start, stop and save')}
         </div>
 
-        <ListRow title="Show translation line" meta="Display the second language below"
-          trailing={<Switch checked={settings.translate} onChange={e=>setSettings(s=>({ ...s, translate:e.target.checked }))} />} />
-        <ListRow title="High-contrast captions" meta="Maximum legibility on the stage"
-          trailing={<Switch checked={settings.contrast} onChange={e=>setSettings(s=>({ ...s, contrast:e.target.checked }))} />} />
-        <ListRow title="Save transcripts" meta="Keep a copy on this device"
-          trailing={<Switch checked={settings.save} onChange={e=>setSettings(s=>({ ...s, save:e.target.checked }))} />} />
-        <ListRow title="Sound & vibration" meta="Feedback when you start, stop and save"
-          trailing={<Switch checked={settings.sound !== false} onChange={e=>setSettings(s=>({ ...s, sound:e.target.checked }))} />} />
+        {getSessions().length > 0 && <button type="button" className="settings__clear" onClick={clearAll}>Clear saved transcripts</button>}
 
-        <button onClick={clearAll} style={clearBtn}>Clear saved transcripts</button>
+        <div className="settings__done"><Button variant="primary" size="lg" fullWidth onClick={onClose}>Done</Button></div>
       </div>
     </Sheet>
   )
 }
-
-const ssLabel = { margin:'0 0 10px', fontSize:'var(--text-label)', fontWeight:700, textTransform:'uppercase', letterSpacing:'0.12em', color:'var(--text-muted)' }
-const clearBtn = { marginTop:'8px', appearance:'none', cursor:'pointer', width:'100%', padding:'14px', borderRadius:'14px', border:'1px solid var(--border-default)', background:'var(--surface-card)', color:'var(--danger-600, #c13338)', fontFamily:'var(--font-sans)', fontWeight:700, fontSize:'var(--text-body-md)' }

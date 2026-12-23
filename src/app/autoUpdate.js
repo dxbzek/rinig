@@ -5,6 +5,12 @@
 // fetch the live index.html (bypassing cache) and read which bundle it points
 // at. If it's a newer hash, we reload once with a cache-busting query so the
 // fresh index.html — and the new bundle — actually load.
+
+// Never reload in the middle of a conversation: the caption stage holds updates
+// while it's open, and the next check picks them up afterwards.
+let held = false
+export const holdUpdates = (hold) => { held = hold }
+
 export function startAutoUpdate() {
   if (typeof window === 'undefined' || typeof fetch === 'undefined') return
 
@@ -22,13 +28,13 @@ export function startAutoUpdate() {
 
   let reloading = false
   const check = async () => {
-    if (reloading || document.visibilityState === 'hidden') return
+    if (reloading || held || document.visibilityState === 'hidden') return
     try {
       const res = await fetch('./index.html', { cache: 'no-store' })
       if (!res.ok) return
       const html = await res.text()
       const latest = (html.match(/index-([A-Za-z0-9_-]+)\.js/) || [])[1]
-      if (latest && latest !== runningHash) {
+      if (latest && latest !== runningHash && !held) {
         reloading = true
         window.location.replace(window.location.pathname + '?u=' + Date.now())
       }

@@ -3,12 +3,12 @@ import React from 'react'
 import { DS } from '../ds/index.js'
 import Icon from './icons.jsx'
 import { getSessions } from './store.js'
+import { sessionWhen } from './session.js'
 import { RINIG_GREETING } from './captions-data.js'
 
 export function StartScreen({ settings, setSettings, onStart, onOpenSettings, onOpenHistory, onOpenSession }) {
   const { LanguageToggle, AppBar, ListRow, IconButton } = DS
-  const I = Icon
-  const recents = getSessions().slice(0, 3)
+  const sessions = getSessions()
 
   const Logo = (
     <div style={{ display:'flex', alignItems:'center', gap:'10px' }}>
@@ -20,64 +20,57 @@ export function StartScreen({ settings, setSettings, onStart, onOpenSettings, on
   )
 
   return (
-    <div className="rin-screen" style={{ position:'absolute', inset:0, background:'var(--surface-page)', display:'flex', flexDirection:'column', overflowY:'auto' }}>
-      <div style={{ paddingTop:'14px' }}>
-        <AppBar leading={Logo}
-          trailing={<div style={{ display:'flex', gap:'6px' }}>
-            <IconButton aria-label="Search history" variant="soft" onClick={onOpenHistory}><I.Search/></IconButton>
-            <IconButton aria-label="Settings" variant="soft" onClick={onOpenSettings}><I.Gear/></IconButton>
-          </div>} />
-      </div>
+    <div className="rin-screen start">
+      <AppBar leading={Logo}
+        trailing={<>
+          {sessions.length > 0 && <IconButton aria-label="Search saved transcripts" variant="ghost" onClick={() => onOpenHistory(true)}><Icon.Search/></IconButton>}
+          <IconButton aria-label="Settings" variant="ghost" onClick={onOpenSettings}><Icon.Gear/></IconButton>
+        </>} />
 
-      {/* hero action */}
-      <div style={{ display:'flex', flexDirection:'column', alignItems:'center', gap:'20px', padding:'18px 20px 22px' }}>
-        <p style={{ margin:0, textAlign:'center', fontFamily:'var(--font-display)', fontWeight:800, fontSize:'30px', lineHeight:1.1, letterSpacing:'-0.02em', color:'var(--text-strong)' }}>
-          {RINIG_GREETING}
-        </p>
+      <div className="start__hero">
+        <h1 className="start__hello">{RINIG_GREETING}</h1>
         <LanguageToggle value={settings.lang} onChange={(v)=>setSettings(s=>({ ...s, lang:v }))} />
-        <HoldMic listening={false} onTap={()=>onStart('tap')} onHoldStart={()=>onStart('hold')} idleLabel="Tap to start · hold to catch a moment" />
+        <StartMic onTap={()=>onStart('tap')} onHold={()=>onStart('hold')} />
       </div>
 
-      {/* recents */}
-      <div style={{ padding:'4px 16px 28px' }}>
-        <div style={{ display:'flex', alignItems:'center', justifyContent:'space-between', margin:'0 12px 6px' }}>
-          <p style={{ margin:0, fontSize:'var(--text-label)', fontWeight:700, textTransform:'uppercase', letterSpacing:'0.12em', color:'var(--text-muted)' }}>Recent sessions</p>
-          <button onClick={onOpenHistory} style={seeAllBtn}>See all</button>
+      <section className="start__recents sessions">
+        <div className="start__recents-head">
+          <h2>Saved transcripts</h2>
+          {sessions.length > 3 && <button type="button" onClick={() => onOpenHistory(false)}>See all {sessions.length}</button>}
         </div>
-        {recents.map((r)=>(
-          <ListRow key={r.id} icon={<I.Clock/>} title={r.title} meta={r.meta} chevron onClick={()=>onOpenSession(r)} />
-        ))}
-      </div>
+        {sessions.length ? sessions.slice(0, 3).map(s => (
+          <ListRow key={s.id} icon={<Icon.Clock/>} title={s.title} meta={sessionWhen(s) || s.meta} chevron onClick={()=>onOpenSession(s)} />
+        )) : (
+          <p className="start__none">
+            {settings.save ? 'Conversations you caption are kept here, on this device, so you can read them again.'
+              : 'Saving is turned off in Settings.'}
+          </p>
+        )}
+      </section>
     </div>
   )
 }
 
-// Tap OR press-and-hold mic. Hold >280ms → push-to-caption; a quick tap → continuous.
-export function HoldMic({ onTap, onHoldStart, idleLabel, listening, onHoldEnd }) {
+const HOLD_MS = 280
+
+// A quick tap captions continuously; holding captions only while held. The tap
+// is a real click, so keyboards and screen readers work too.
+function StartMic({ onTap, onHold }) {
   const { MicControl } = DS
   const timer = React.useRef(null)
-  const heldRef = React.useRef(false)
-  const [pressing, setPressing] = React.useState(false)
+  const held = React.useRef(false)
+  const cancel = () => clearTimeout(timer.current)
+  React.useEffect(() => cancel, [])
 
-  const down = (e) => {
-    e.preventDefault()
-    heldRef.current = false
-    setPressing(true)
-    timer.current = setTimeout(() => { heldRef.current = true; onHoldStart && onHoldStart() }, 280)
-  }
-  const up = () => {
-    clearTimeout(timer.current)
-    setPressing(false)
-    if (heldRef.current) { onHoldEnd && onHoldEnd() }
-    else { onTap && onTap() }
-  }
-  const leave = () => { clearTimeout(timer.current); setPressing(false) }
-
-  const label = listening ? 'Listening…' : (pressing ? 'Hold to caption…' : idleLabel)
   return (
-    <MicControl listening={listening || pressing} label={label}
-      onPointerDown={down} onPointerUp={up} onPointerLeave={leave} onClick={(e)=>e.preventDefault()} />
+    <MicControl
+      label={<><strong>Tap to start</strong>or hold to catch just a moment</>}
+      onPointerDown={() => {
+        held.current = false
+        timer.current = setTimeout(() => { held.current = true; onHold() }, HOLD_MS)
+      }}
+      onPointerUp={cancel} onPointerCancel={cancel} onPointerLeave={cancel}
+      onContextMenu={(e) => e.preventDefault()}
+      onClick={() => { if (!held.current) onTap() }} />
   )
 }
-
-const seeAllBtn = { appearance:'none', border:'none', background:'transparent', cursor:'pointer', fontFamily:'var(--font-sans)', fontSize:'var(--text-body-sm)', fontWeight:700, color:'var(--text-accent)', padding:'4px 2px' }

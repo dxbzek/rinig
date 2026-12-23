@@ -1,212 +1,232 @@
-// Live caption stage — light "white & yellow" theme.
+// Live caption stage — the heart of the app.
 //
-// One engine everywhere: real-time speech recognition (Web Speech API). It
-// needs no download and runs on every device — Android and iPhone alike — so
-// there's nothing to crash and no model to wait for. Where the browser has no
-// speech support at all, the stage falls back to a scripted demo.
+// Text runs as continuous paragraphs at one steady size. Words being spoken
+// right now carry a yellow marker; when they settle only the marker goes away,
+// so nothing jumps while it's being read. Older paragraphs step back a shade.
 //
 // mode 'tap'  = continuous listening (tap mic to pause/resume).
 // mode 'hold' = caption only while the mic is held.
 import React from 'react'
 import { DS } from '../ds/index.js'
 import Icon from './icons.jsx'
-import { RINIG_SCRIPT, RINIG_PROMPTS } from './captions-data.js'
-import { useSpeechRecognition } from './useSpeechRecognition.js'
+import { RINIG_PROMPTS } from './captions-data.js'
+import { useSpeechRecognition, speechSupported } from './useSpeechRecognition.js'
 import { useWakeLock } from './useWakeLock.js'
-import { buildSession, tidyLine } from './store.js'
-import { isIOS } from './platform.js'
+import { groupLines, continues, tidyInterim, parseNames } from './transcript.js'
+import { buildSession } from './session.js'
+import { isIOS, isIOSHomeScreen } from './platform.js'
 import { playFeedback } from './feedback.js'
+import { holdUpdates } from './autoUpdate.js'
 
-export function CaptionStage({ settings, setSettings, vis, mode, onExit, onOpenSettings, onSave }) {
-  const { CaptionLine, LanguageToggle, Badge, IconButton, AppBar } = DS
-  const I = Icon
+export const TEXT_SIZES = ['sm', 'md', 'lg', 'xl']
+
+export function CaptionStage({ settings, setSettings, mode, onExit, onOpenSettings, onSave }) {
+  const { CaptionLine, LanguageToggle, IconButton, Button } = DS
   const holdMode = mode === 'hold'
+  const dark = !!settings.contrast
 
-  // One engine everywhere: real-time Web Speech. It needs no model download, so
-  // there's nothing to run out of memory — works great on Android. (On iPhone it
-  // additionally needs Dictation enabled; if that's unavailable the stage shows
-  // a clear message rather than crashing.)
-  const eng = useSpeechRecognition(settings.lang)
-  const supported = eng.supported
-
-  // ── Demo fallback (only runs where the browser has no speech support) ───────
-  const [demoListening, setDemoListening] = React.useState(true)
-  const [seg, setSeg] = React.useState(0)
-  const [nWords, setNWords] = React.useState(2)
-  const scrollRef = React.useRef(null)
-  const stickRef = React.useRef(true)
-  // A friendly, personalized prompt picked once when the stage opens.
-  const promptRef = React.useRef(RINIG_PROMPTS[Math.floor(Math.random() * RINIG_PROMPTS.length)])
-
-  React.useEffect(() => {
-    if (supported || !demoListening) return
-    const cur = RINIG_SCRIPT[seg]
-    const id = setInterval(() => {
-      setNWords(w => {
-        if (w >= cur.words.length) { setSeg(s => (s + 1) % RINIG_SCRIPT.length); return 2 }
-        return w + 1
-      })
-    }, 340)
-    return () => clearInterval(id)
-  }, [supported, demoListening, seg])
-
-  // ── Unify the source into what the view renders ─────────────────────────────
-  let listening, finalizedLines, settled, live, activeSpeaker, translation
-  if (supported) {
-    listening = eng.listening
-    finalizedLines = eng.finals.map(text => ({ text: tidyLine(text) }))
-    settled = ''
-    live = eng.interim
-    activeSpeaker = undefined
-    translation = undefined
-  } else {
-    listening = demoListening
-    const cur = RINIG_SCRIPT[seg]
-    settled = cur.words.slice(0, Math.max(0, nWords - 2)).join(' ')
-    live = demoListening ? cur.words.slice(Math.max(0, nWords - 2), nWords).join(' ') : ''
-    finalizedLines = []
-    for (let i = 2; i >= 1; i--) {
-      const h = RINIG_SCRIPT[(seg - i + RINIG_SCRIPT.length) % RINIG_SCRIPT.length]
-      finalizedLines.push({ speaker: vis.showSpeaker ? h.speaker : undefined, text: h.words.join(' ') })
-    }
-    activeSpeaker = vis.showSpeaker ? cur.speaker : undefined
-    translation = settings.translate ? cur.translation : undefined
-  }
-
-  const onScroll = () => {
-    const el = scrollRef.current
-    if (!el) return
-    stickRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80
-  }
-  React.useEffect(() => {
-    const el = scrollRef.current
-    if (el && stickRef.current) el.scrollTop = el.scrollHeight
-  }, [finalizedLines.length, live, seg, nWords])
-
-  const align = vis.align === 'center' ? 'center' : 'flex-start'
-  const textAlign = vis.align === 'center' ? 'center' : 'left'
+  const eng = useSpeechRecognition({
+    lang: settings.lang,
+    accent: settings.accent,
+    names: parseNames(settings.names),
+  })
+  const { listening, lines, interim, interimStartedAt } = eng
 
   useWakeLock(listening)
+  React.useEffect(() => { holdUpdates(true); return () => holdUpdates(false) }, [])
 
-  const toggleDemo = () => setDemoListening(v => !v)
+  // ── Start / stop ────────────────────────────────────────────────────────────
   const snd = { sound: settings.sound !== false }
+  const start = () => { playFeedback('start', snd); eng.start() }
+  const stop = () => { playFeedback('stop', snd); eng.stop() }
 
-  // Sound + haptic on the main actions.
-  const startEng = () => { playFeedback('start', snd); supported ? eng.start() : setDemoListening(true) }
-  const stopEng = () => { playFeedback('stop', snd); supported ? eng.stop() : setDemoListening(false) }
-  const toggleEng = () => { listening ? stopEng() : startEng() }
+  // Opening the stage is the request to listen — no second tap needed.
+  React.useEffect(() => { if (speechSupported) start() }, [])
 
-  const handleSave = () => {
-    const lines = supported
-      ? eng.finals.map(text => ({ text }))
-      : RINIG_SCRIPT.map(s => ({ speaker: s.speaker, text: s.words.join(' ') }))
+  // While holding, listen for the release anywhere: the finger may have gone
+  // down on the start screen's mic, or slid off this one.
+  const stopRef = React.useRef(stop)
+  stopRef.current = stop
+  React.useEffect(() => {
+    if (!holdMode || !listening) return
+    const release = () => stopRef.current()
+    window.addEventListener('pointerup', release)
+    window.addEventListener('pointercancel', release)
+    return () => {
+      window.removeEventListener('pointerup', release)
+      window.removeEventListener('pointercancel', release)
+    }
+  }, [holdMode, listening])
+
+  // ── Paragraphs ──────────────────────────────────────────────────────────────
+  const paragraphs = React.useMemo(() => groupLines(lines), [lines])
+  const blocks = paragraphs.map(p => ({ id: p.id, text: p.text }))
+  if (interim) {
+    const last = paragraphs[paragraphs.length - 1]
+    const live = tidyInterim(interim)
+    if (last && continues(last, { lang: eng.lang, startedAt: interimStartedAt })) blocks[blocks.length - 1].live = live
+    else blocks.push({ id: 'live', text: '', live })
+  }
+
+  // ── Saving ──────────────────────────────────────────────────────────────────
+  // Saved as we go, so a phone call, a crash or a flat battery can't lose it.
+  const [sessionId] = React.useState(() => 's-' + Date.now())
+  React.useEffect(() => {
+    if (settings.save && paragraphs.length) onSave(buildSession(sessionId, paragraphs))
+  }, [paragraphs, settings.save])
+
+  // On the way out — however that happens — include words still in progress.
+  const finishRef = React.useRef(null)
+  finishRef.current = () => {
+    const all = interim
+      ? [...lines, { id: 'live', text: interim, lang: eng.lang, startedAt: interimStartedAt, endedAt: Date.now() }]
+      : lines
+    if (!settings.save || !all.length) return
     playFeedback('save', snd)
-    onSave(lines.length ? buildSession(lines, settings.lang) : null)
+    onSave(buildSession(sessionId, groupLines(all)), { done: true })
   }
+  React.useEffect(() => () => finishRef.current(), [])
 
-  const emptyHint = supported
-    ? (listening ? 'Listening… start speaking' : promptRef.current)
-    : null
-
-  const errMsg =
-    (eng.error === 'not-allowed' || eng.error === 'service-not-allowed')
-      ? (isIOS()
-          ? 'Live captions need iPhone Dictation (Settings → search “Dictation”). If your iPhone has no Dictation option, use an Android phone — captions work there with no setup.'
-          : 'Microphone is blocked. Allow mic access for this site, then tap the mic again.')
-    : eng.error === 'network' ? 'Can’t reach captions — check your internet connection.'
-    : eng.error === 'audio-capture' ? 'No microphone found.'
-    : eng.error ? `Mic error: ${eng.error}` : null
-
-  // Light "white & yellow" stage. Caption text stays dark ink for legibility
-  // (essential for a captioning tool); the live phrase gets a soft yellow
-  // highlight. High-contrast mode just darkens the ink further.
-  const stageStyle = {
-    position: 'absolute', inset: 0, background: 'var(--surface-card)',
-    display: 'flex', flexDirection: 'column',
-    '--caption-text': 'var(--ink-900)',
-    '--caption-dim': settings.contrast ? 'rgba(20,17,12,0.55)' : 'rgba(20,17,12,0.40)',
-    '--caption-active': 'var(--beam-700)',
-    '--caption-meta': 'var(--ink-500)',
+  // ── Follow the newest words, unless the reader has scrolled back ────────────
+  const scrollRef = React.useRef(null)
+  const [following, setFollowing] = React.useState(true)
+  const toLatest = () => { const el = scrollRef.current; if (el) el.scrollTop = el.scrollHeight }
+  const onScroll = () => {
+    const el = scrollRef.current
+    setFollowing(el.scrollHeight - el.scrollTop - el.clientHeight < 80)
   }
+  React.useLayoutEffect(() => { if (following) toLatest() }, [lines, interim, settings.size, following])
+
+  // ── Text size ───────────────────────────────────────────────────────────────
+  const sizeIdx = TEXT_SIZES.indexOf(settings.size)
+  const resize = (step) => setSettings(s => ({ ...s, size: TEXT_SIZES[sizeIdx + step] }))
+
+  const [prompt] = React.useState(() => RINIG_PROMPTS[Math.floor(Math.random() * RINIG_PROMPTS.length)])
+  const quiet = useQuietHomeScreen(listening && !blocks.length)
+  const notice = describeError(eng.error, settings.lang) || (quiet ? HOME_SCREEN_NOTICE : null)
+
+  const status = eng.phase === 'reconnecting' ? 'Reconnecting…' : listening ? 'Listening' : 'Paused'
+  const hint = holdMode ? (listening ? 'Let go to pause' : 'Hold to caption')
+    : listening ? 'Tap to pause' : 'Tap to start'
 
   return (
-    <div className="rin-screen" style={stageStyle}>
-      {/* soft amber listening glow — gently breathes while listening */}
-      {listening && (
-        <div aria-hidden="true" className="rin-breathe" style={{ position:'absolute', top:'-12%', left:'50%', transform:'translateX(-50%)', width:'150%', height:'46%',
-          background:'radial-gradient(60% 100% at 50% 0%, rgba(255,184,28,0.18), transparent 70%)', pointerEvents:'none' }}/>
+    <div className="rin-screen stage" data-dark={dark || undefined}>
+      <div className="stage__bar">
+        <LanguageToggle dark={dark} value={settings.lang} onChange={(v) => setSettings(s => ({ ...s, lang: v }))} />
+        <div className="stage__bar-end">
+          <IconButton aria-label="Caption settings" variant="ghost" onClick={onOpenSettings}><Icon.Gear/></IconButton>
+          <button type="button" className="stage__done" onClick={onExit}>Done</button>
+        </div>
+      </div>
+
+      <div className="stage__body">
+        <div className="stage__scroll" ref={scrollRef} onScroll={onScroll} tabIndex={0} role="region" aria-label="Captions">
+          {!speechSupported ? <Unsupported/> : blocks.length ? (
+            <div className="stage__text">
+              {blocks.map((b, i) => {
+                const newest = i === blocks.length - 1
+                return (
+                  <CaptionLine key={b.id} size={settings.size} state={newest ? 'active' : 'history'}
+                    text={b.text} live={b.live} showCursor={newest && listening} />
+                )
+              })}
+            </div>
+          ) : (
+            <div className="stage__empty">
+              <p className="stage__prompt">{prompt}</p>
+              <p className="stage__hint">{listening ? 'Words will appear here as people speak.' : 'Captions are paused.'}</p>
+            </div>
+          )}
+        </div>
+        {!following && blocks.length > 0 && (
+          <Button variant="accent" className="stage__latest" onClick={() => setFollowing(true)}>
+            <Icon.Down/> Latest words
+          </Button>
+        )}
+      </div>
+
+      {notice && (
+        <div className="stage__notice" role="alert">
+          <strong>{notice.title}</strong>
+          <span>{notice.body}</span>
+        </div>
       )}
 
-      <div style={{ paddingTop:'14px', position:'relative', zIndex:2 }}>
-        <AppBar
-          leading={<Badge tone={listening ? 'live' : 'neutral'}>{listening ? 'Captioning' : 'Paused'}</Badge>}
-          trailing={<IconButton aria-label="End captioning" variant="ghost" onClick={onExit}><I.Close/></IconButton>} />
-        {/* Language toggle on its own centered row so it never overlaps/clips on
-            narrow phones. */}
-        <div style={{ display:'flex', justifyContent:'center', padding:'8px 16px 2px' }}>
-          <LanguageToggle value={settings.lang} onChange={(v)=>setSettings(s=>({ ...s, lang:v }))} />
+      {speechSupported && (
+        <div className="stage__controls" data-listening={listening || undefined}>
+          <button type="button" className="stage__size" aria-label="Smaller text" disabled={sizeIdx <= 0} onClick={() => resize(-1)}>A<span>−</span></button>
+          <StageMic holdMode={holdMode} listening={listening} onStart={start} onStop={stop}
+            label={<span className="stage__status"><strong role="status">{listening && <i className="stage__dot" aria-hidden="true"/>}{status}</strong>{hint}</span>} />
+          <button type="button" className="stage__size stage__size--up" aria-label="Larger text" disabled={sizeIdx >= TEXT_SIZES.length - 1} onClick={() => resize(1)}>A<span>+</span></button>
         </div>
-      </div>
-
-      <div ref={scrollRef} onScroll={onScroll} style={{ flex:1, overflowY:'auto', padding:'8px 22px', display:'flex', flexDirection:'column', justifyContent:'flex-end', alignItems:align, textAlign, gap:'18px', position:'relative', zIndex:1 }}>
-        {finalizedLines.map((h, i) => (
-          <CaptionLine key={'h'+i} size="md" state="history" speaker={h.speaker} text={h.text} style={{ textAlign }} />
-        ))}
-        {(settled || live) ? (
-          <div style={{ background: listening ? 'var(--beam-100)' : 'transparent', borderRadius:'16px', padding: '6px 14px', boxShadow: listening ? 'inset 0 0 0 1px var(--beam-200)' : 'none' }}>
-            <CaptionLine
-              size={settings.size} state="active" speaker={activeSpeaker}
-              text={settled} live={listening ? live : ''} showCursor={listening}
-              translation={translation}
-              style={{ textAlign }}
-            />
-          </div>
-        ) : emptyHint ? (
-          <p style={{ margin:0, color:'var(--text-muted)', fontFamily:'var(--font-sans)', fontSize:'var(--text-body-lg)' }}>{emptyHint}</p>
-        ) : null}
-      </div>
-
-      {/* control bar */}
-      <div style={{ position:'relative', zIndex:2, display:'flex', flexDirection:'column', alignItems:'center', gap:'10px', padding:'14px 18px 28px',
-                    borderTop:'1px solid var(--border-subtle)' }}>
-        {errMsg && (
-          <p style={{ margin:0, maxWidth:'36ch', textAlign:'center', fontFamily:'var(--font-sans)', fontSize:'13px', lineHeight:1.4, color:'var(--danger-600, #c13338)' }}>
-            {errMsg}
-          </p>
-        )}
-        {!supported && (
-          <p style={{ margin:0, fontFamily:'var(--font-mono)', fontSize:'12px', letterSpacing:'0.08em', textTransform:'uppercase', color:'var(--text-muted)' }}>
-            Demo mode — captioning isn’t supported in this browser
-          </p>
-        )}
-        {holdMode && supported && (
-          <p style={{ margin:0, fontFamily:'var(--font-mono)', fontSize:'13px', letterSpacing:'0.08em', textTransform:'uppercase', color: listening ? 'var(--text-accent)' : 'var(--text-muted)' }}>
-            {listening ? 'Listening — release to pause' : 'Hold the mic to caption'}
-          </p>
-        )}
-        <div style={{ display:'flex', alignItems:'center', justifyContent:'center', gap:'28px' }}>
-          <IconButton aria-label="Caption settings" variant="soft" size="lg" onClick={onOpenSettings}><I.Gear/></IconButton>
-          <StageMic holdMode={holdMode} listening={listening}
-            onToggle={supported ? toggleEng : toggleDemo}
-            onHoldStart={startEng}
-            onHoldEnd={stopEng} />
-          <IconButton aria-label="Save transcript" variant="soft" size="lg" onClick={handleSave}><I.Save/></IconButton>
-        </div>
-      </div>
+      )}
     </div>
   )
 }
 
-// Stage mic: tap-toggle in continuous mode, press-and-hold in hold mode.
-function StageMic({ holdMode, listening, onToggle, onHoldStart, onHoldEnd }) {
+// Stage mic: tap-toggle in continuous mode, press-and-hold in hold mode (where
+// the stage itself watches for the release). A click with no press before it
+// comes from a keyboard or screen reader, so it toggles in either mode.
+function StageMic({ holdMode, listening, onStart, onStop, label }) {
   const { MicControl } = DS
-  if (!holdMode) {
-    return <MicControl listening={listening} onToggle={onToggle} label={listening ? 'Pause' : 'Tap to listen'} />
-  }
-  const down = (e)=>{ e.preventDefault(); onHoldStart() }
-  const up = ()=> onHoldEnd()
+  const pressed = React.useRef(false)
+  const toggle = () => (listening ? onStop() : onStart())
+  if (!holdMode) return <MicControl listening={listening} onToggle={toggle} label={label} />
   return (
-    <MicControl listening={listening} label={listening ? 'Listening…' : 'Hold to caption'}
-      onPointerDown={down} onPointerUp={up} onPointerLeave={up} onClick={(e)=>e.preventDefault()} />
+    <MicControl listening={listening} label={label}
+      onPointerDown={() => { pressed.current = true; if (!listening) onStart() }}
+      onContextMenu={(e) => e.preventDefault()}
+      onClick={() => { if (!pressed.current) toggle(); pressed.current = false }} />
   )
+}
+
+// Never show made-up captions here: a Deaf reader has no way to tell they
+// aren't what's being said.
+function Unsupported() {
+  const { Button } = DS
+  const [copied, setCopied] = React.useState(false)
+  const copy = async () => {
+    try { await navigator.clipboard.writeText(window.location.href); setCopied(true) } catch { /* blocked */ }
+  }
+  return (
+    <div className="stage__empty">
+      <p className="stage__prompt">This browser can’t make captions</p>
+      <p className="stage__hint">
+        {isIOS() ? 'Open Rinig in Safari.' : 'Open Rinig in Chrome.'} If you got here from a message or another app,
+        copy the link and paste it there.
+      </p>
+      <Button variant="primary" size="lg" onClick={copy}>{copied ? 'Link copied' : 'Copy link'}</Button>
+    </div>
+  )
+}
+
+// On some iPhones an app opened from the Home Screen turns the microphone on
+// but never delivers a word or an error. Offer the way out after a while.
+const HOME_SCREEN_NOTICE = {
+  title: 'Not seeing any words?',
+  body: 'On some iPhones, captions only work in Safari. Open Rinig there instead of from the Home Screen.',
+}
+function useQuietHomeScreen(waiting) {
+  const [quiet, setQuiet] = React.useState(false)
+  React.useEffect(() => {
+    if (!waiting || !isIOSHomeScreen()) return
+    const id = setTimeout(() => setQuiet(true), 12000)
+    return () => { clearTimeout(id); setQuiet(false) }
+  }, [waiting])
+  return quiet
+}
+
+function describeError(error, lang) {
+  switch (error) {
+    case null: case undefined: return null
+    case 'not-allowed':
+    case 'service-not-allowed':
+      if (isIOSHomeScreen()) return { title: 'Open Rinig in Safari', body: HOME_SCREEN_NOTICE.body }
+      if (isIOS()) return { title: 'Captions are switched off', body: 'Allow the microphone when asked, and turn on Dictation in Settings → General → Keyboard. Then tap the mic.' }
+      return { title: 'The microphone is blocked', body: 'Allow the microphone for this site in your browser settings, then tap the mic.' }
+    case 'network': return { title: 'No connection', body: 'Captions need the internet. Check your Wi-Fi or mobile data, then tap the mic.' }
+    case 'audio-capture': return { title: 'Can’t hear the microphone', body: 'Another app may be using it. Close other apps, then tap the mic.' }
+    case 'language-not-supported': return { title: `This browser can’t caption ${lang === 'tl' ? 'Tagalog' : 'English'}`, body: 'Choose the other language above, or use Chrome on an Android phone.' }
+    default: return { title: 'Captions stopped', body: 'Tap the mic to try again. If it keeps happening, close other apps that use the microphone.' }
+  }
 }

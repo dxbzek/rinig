@@ -1,7 +1,7 @@
 # Rinig
 
 > **Turn the room into words.** Real-time English and Tagalog captions for Deaf
-> and hard-of-hearing users — accurate even when the speaker is across the room.
+> and hard-of-hearing users.
 > Accessibility-first: big text, high contrast, one simple screen. _Rinig_ is
 > Tagalog for "heard / audible."
 
@@ -30,44 +30,70 @@ Then open the URL Vite prints (default http://localhost:5173).
 
 ## What's here
 
-The app is a mobile-first captioning flow, rendered inside a simple Android
-device frame:
+The app is a mobile-first captioning flow:
 
 - **Onboarding** — microphone permission + a 3-card tutorial.
-- **Start screen** — one big mic. Tap to caption continuously, or press-and-hold
-  to catch just a moment. Plus recent sessions and search.
-- **Live caption stage** — streams captions word-by-word on a near-black stage
-  with a yellow live-highlight, an optional translation line, and speaker labels.
-- **History search** — live-filter saved transcripts by text and category.
-- **Transcript detail** — read and share a saved session.
-- **Settings sheet** — text size, language, translation, high contrast, saving.
+- **Start screen** — one big yellow mic. One tap starts captions right away;
+  press-and-hold catches just a moment.
+- **Live caption stage** — running paragraphs at one steady size. Words being
+  spoken carry a yellow marker; older paragraphs step back a shade. A− / A+ sit
+  beside the mic, and scrolling back never gets yanked down by new words.
+- **Saved transcripts** — every real conversation, searchable by any word.
+- **Transcript detail** — read, share, rename or delete a saved conversation.
+- **Settings sheet** — text size, language, English accent, names to listen
+  for, high contrast (white and yellow on black), saving, sound.
 
 ### Built for everyday use
 
-- **Saves real transcripts** — the Save button stores the captioned conversation
-  on the device; History and the transcript view read your real saved sessions.
-- **Remembers your choices** — text size, language, and contrast persist, and the
-  tutorial only shows on the first visit.
+- **Saves as you go** — a phone call, crash or flat battery can't lose the
+  conversation. Saved text stays on the device.
+- **Phone Back button** steps back through the app instead of closing it.
 - **Keeps the screen awake** while captioning (Screen Wake Lock).
-- **Share / copy** a transcript via the native share sheet or clipboard.
-- **Installable** — add it to a phone's home screen and launch it like an app
-  (PWA manifest + icons). Everything is stored locally; no account needed.
+- **Works sideways and on tablets**, with larger text to read across a table.
+- **Installable** — add it to a phone's home screen (PWA manifest + icons).
 
 ## Live transcription
 
 One engine, everywhere: real-time speech recognition via the browser's
 [Web Speech API](https://developer.mozilla.org/docs/Web/API/Web_Speech_API).
-Words appear **as you speak**, with **no model download** — so it loads fast and
-runs on every device (Android and iPhone). It needs an internet connection.
+Words appear **as you speak**, with **no model download**. It needs an internet
+connection, and the browser's speech service (Google for Chrome, Apple for
+Safari) receives the audio.
 
 > An on-device Whisper engine was tried, but it crashed phone browsers
 > (out-of-memory) and required a large download, so it was removed in favour of
 > the lightweight real-time engine.
 
-**iPhone note:** Web Speech needs **Dictation** enabled
-(Settings → General → Keyboard → Enable Dictation). Language follows the toggle
-(English or Tagalog/Filipino); where the browser has no speech support, the
-stage shows a **scripted demo** (`src/app/captions-data.js`).
+How well it hears is up to that service. What Rinig does is make sure nothing it
+heard gets lost, doubled or misread:
+
+- **`speechEngine.js`** keeps the recognizer running: restarts it when it stops,
+  keeps half-finished phrases, reconnects after network blips, switches language
+  mid-conversation, and says so when it isn't actually listening.
+- **`transcript.js`** cleans up the text: removes the repeated phrases Chrome on
+  Android sends, prefers guesses that contain a listed name, adds punctuation
+  (question marks only when the wording is clear), and groups paragraphs.
+
+**iPhone notes:** Web Speech needs **Dictation** enabled (Settings → General →
+Keyboard → Enable Dictation), and on some iPhones it only works in Safari, not
+when opened from the Home Screen. A browser with no speech support shows how to
+open Rinig in one that has it — never sample captions.
+
+## Tests
+
+```bash
+npm test
+```
+
+Covers the transcription rules and the recognizer lifecycle with a fake
+recognizer, using Node's built-in test runner (no extra dependencies).
+
+`test/simulation.test.js` is the sandbox: whole Tagalog, English and mixed
+conversations (`test/conversations.js`) played through simulated Android, iPhone
+and desktop recognizers with random dropouts, screen locks and language
+switches, checking that every word delivered is captured exactly once. To cover
+something the app got wrong, add the line to `conversations.js`. It can't measure
+how well Google or Apple hears a real voice.
 
 ## Project layout
 
@@ -79,18 +105,23 @@ src/
     App.jsx                Screen router / state
     Onboarding.jsx
     StartScreen.jsx
-    HistorySearch.jsx
     CaptionStage.jsx
+    HistorySearch.jsx
     TranscriptDetail.jsx
     SettingsSheet.jsx
-    AndroidFrame.jsx       Material-3 device frame, repaletted to Rinig
+    speechEngine.js        Keeps the browser's speech recognizer running
+    transcript.js          Recognizer output → readable text
+    useSpeechRecognition.js  React wrapper around the engine
+    session.js             Saved-transcript record: title, date, length
+    store.js               localStorage persistence
+    captions-data.js       Personal greeting + prompts
     icons.jsx              Inline stroke product glyphs
-    captions-data.js       Simulated transcript script + saved sessions
-    app.css                Page shell + raw-icon helpers
+    app.css                Page shell + screen layouts
   ds/
     index.js               Loads tokens, fonts, and the component bundle
     react-globals.js       Exposes global `React` for the pre-compiled bundle
     design-system/         Rinig design system — tokens, styles, component bundle
+test/                      Transcription and session tests
 public/assets/             Logo marks + spot illustrations
 ```
 

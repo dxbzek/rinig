@@ -2,7 +2,7 @@
 import React from 'react'
 import { DS } from '../ds/index.js'
 
-export function Onboarding({ onDone, accent }) {
+export function Onboarding({ onDone }) {
   const { Button } = DS
   const [step, setStep] = React.useState('permit') // permit | tour
   const [card, setCard] = React.useState(0)
@@ -41,8 +41,8 @@ export function Onboarding({ onDone, accent }) {
         </div>
         <div style={{ display:'flex', flexDirection:'column', gap:'12px' }}>
           <Button variant="primary" size="lg" fullWidth onClick={requestMic}>Allow microphone</Button>
-          <p style={{ textAlign:'center', fontSize:'var(--text-body-sm)', color:'var(--text-muted)', margin:0 }}>
-            Audio is processed on your device. Nothing is recorded unless you save it.
+          <p style={{ textAlign:'center', fontSize:'var(--text-body-md)', lineHeight:1.4, color:'var(--text-muted)', margin:0 }}>
+            Your browser’s speech service turns the sound into words. Rinig never records it, and saved words stay on this device.
           </p>
         </div>
       </div>
@@ -52,19 +52,19 @@ export function Onboarding({ onDone, accent }) {
   // ── 3-card tutorial ──────────────────────────────────────────────
   const cards = [
     {
-      art: <TourGlyph kind="tap" accent={accent}/>,
+      art: <TourGlyph kind="tap"/>,
       title: 'Tap once to start',
-      body: 'One big button. Tap it and captions begin streaming the moment someone speaks.',
+      body: 'One big yellow button. Tap it, and words appear the moment someone speaks.',
     },
     {
-      art: <TourGlyph kind="hold" accent={accent}/>,
+      art: <TourGlyph kind="hold"/>,
       title: 'Press and hold to catch a moment',
       body: 'In a noisy room? Press and hold the mic to caption just while you hold — let go to pause.',
     },
     {
-      art: <TourGlyph kind="size" accent={accent}/>,
+      art: <TourGlyph kind="size"/>,
       title: 'Make the text yours',
-      body: 'Tap A− / A+ any time to resize captions, or switch the language with one toggle.',
+      body: 'Tap A− or A+ beside the mic any time. Switch between English and Tagalog at the top.',
     },
   ]
   const last = card === cards.length - 1
@@ -103,8 +103,8 @@ export function Onboarding({ onDone, accent }) {
 }
 
 // Geometric tour illustrations built from the Rinig bar motif — no stock art.
-function TourGlyph({ kind, accent }) {
-  const beam = accent || 'var(--beam-500)'
+function TourGlyph({ kind }) {
+  const beam = 'var(--beam-500)'
   const box = { width:200, height:160, display:'grid', placeItems:'center' }
   if (kind === 'tap') {
     return (

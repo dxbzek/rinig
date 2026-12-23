@@ -2,9 +2,10 @@
 import React from 'react'
 import { DS } from '../ds/index.js'
 import Icon from './icons.jsx'
+import { sessionWhen } from './session.js'
 
-export function TranscriptDetail({ session, onBack, onShare, onRename, onDelete }) {
-  const { AppBar, IconButton, Badge } = DS
+export function TranscriptDetail({ session, onBack, onNotify, onRename, onDelete }) {
+  const { AppBar, IconButton } = DS
   const I = Icon
 
   // Share via the native share sheet where available, otherwise copy to clipboard.
@@ -13,43 +14,39 @@ export function TranscriptDetail({ session, onBack, onShare, onRename, onDelete 
     try {
       if (navigator.share) { await navigator.share({ title: session.title, text }); return }
       await navigator.clipboard.writeText(text)
-      onShare('Copied to clipboard')
+      onNotify('Copied to clipboard')
     } catch { /* user cancelled the share, or clipboard blocked */ }
   }
 
   const handleRename = () => {
-    const next = typeof prompt === 'function' ? prompt('Rename transcript', session.title) : null
+    const next = prompt('Rename transcript', session.title)
     const trimmed = next && next.trim()
-    if (trimmed && trimmed !== session.title) onRename && onRename(trimmed)
+    if (trimmed && trimmed !== session.title) onRename(trimmed)
   }
 
   const handleDelete = () => {
-    if (typeof confirm === 'function' && !confirm('Delete this transcript?')) return
-    onDelete && onDelete()
+    if (confirm('Delete this transcript? This cannot be undone.')) onDelete()
   }
 
   return (
-    <div style={{ position:'absolute', inset:0, background:'var(--surface-page)', display:'flex', flexDirection:'column' }}>
-      <div style={{ paddingTop:'14px' }}>
-        <AppBar
-          title={session.title}
-          leading={<IconButton aria-label="Back" variant="ghost" onClick={onBack}><I.Back/></IconButton>}
-          trailing={<IconButton aria-label="Share transcript" variant="soft" onClick={handleShare}><I.Share/></IconButton>}
-        />
-      </div>
-      <div style={{ padding:'14px 24px 10px', display:'flex', alignItems:'center', gap:'10px' }}>
-        <Badge tone="neutral">{session.meta}</Badge>
-        <span style={{ fontSize:'var(--text-body-sm)', color:'var(--text-muted)' }}>{session.when}</span>
-      </div>
-      <div style={{ flex:1, overflowY:'auto', padding:'8px 24px 20px', display:'flex', flexDirection:'column', gap:'18px' }}>
+    <div className="rin-screen" style={{ position:'absolute', inset:0, background:'var(--surface-page)', display:'flex', flexDirection:'column' }}>
+      <AppBar
+        leading={<IconButton aria-label="Back" variant="ghost" onClick={onBack}><I.Back/></IconButton>}
+        trailing={<IconButton aria-label="Share transcript" variant="ghost" onClick={handleShare}><I.Share/></IconButton>}
+      />
+      <div style={{ flex:1, overflowY:'auto', padding:'22px 24px 28px', display:'flex', flexDirection:'column', gap:'20px' }}>
+        <div>
+          <h1 style={{ margin:'0 0 8px', fontFamily:'var(--font-display)', fontWeight:800, fontSize:'28px', lineHeight:1.15, letterSpacing:'-0.02em', color:'var(--text-strong)', overflowWrap:'break-word' }}>{session.title}</h1>
+          <p style={{ margin:0, fontSize:'var(--text-body-md)', color:'var(--text-muted)' }}>{[sessionWhen(session), session.meta].filter(Boolean).join(' · ')}</p>
+        </div>
         {session.lines.map((l, i) => (
           <div key={i}>
             {l.speaker && <span style={{ display:'block', fontSize:'var(--text-label)', fontWeight:700, textTransform:'uppercase', letterSpacing:'0.12em', color:'var(--text-muted)', marginBottom:'4px' }}>{l.speaker}</span>}
-            <p style={{ margin:0, fontSize:'var(--text-body-lg)', lineHeight:1.5, color:'var(--text-strong)' }}>{l.text}</p>
+            <p style={{ margin:0, fontSize:'var(--text-title-lg)', lineHeight:1.45, color:'var(--text-strong)', overflowWrap:'break-word' }}>{l.text}</p>
           </div>
         ))}
       </div>
-      <div style={{ display:'flex', gap:'10px', padding:'8px 24px 26px' }}>
+      <div style={{ display:'flex', gap:'10px', padding:'14px 24px 20px', borderTop:'1px solid var(--border-subtle)' }}>
         <button onClick={handleRename} style={actionBtn}>Rename</button>
         <button onClick={handleDelete} style={{ ...actionBtn, color:'var(--danger-600, #c13338)' }}>Delete</button>
       </div>
